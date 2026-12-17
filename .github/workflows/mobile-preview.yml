@@ -1,0 +1,76 @@
+name: Mobile preview update
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/eas/**'
+      - '.github/workflows/mobile-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: mobile-preview-update
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install pnpm
+        run: npm install --global pnpm@11.0.9
+      - name: Install app dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Install locked EAS CLI
+        working-directory: .github/eas
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check for newer mobile changes
+        id: freshness
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            fetch --no-tags --depth=1 origin refs/heads/main
+
+          changed_paths=$(git diff --name-only HEAD FETCH_HEAD -- \
+            frontend .github/eas .github/workflows/mobile-preview.yml)
+          if [[ -n "$changed_paths" ]]; then
+            echo "::notice::Skipping publish because main has different mobile app or workflow files. Run this workflow from current main."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish to Expo preview
+        if: steps.freshness.outputs.publish == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [[ -z "$EXPO_TOKEN" ]]; then
+            echo "::error::Add EXPO_TOKEN under Settings > Secrets and variables > Actions. See docs/SETUP.md."
+            exit 1
+          fi
+
+          "$GITHUB_WORKSPACE/.github/eas/node_modules/.bin/eas" update \
+            --channel preview \
+            --environment preview \
+            --platform all \
+            --non-interactive \
+            --message "GitHub ${GITHUB_SHA}"

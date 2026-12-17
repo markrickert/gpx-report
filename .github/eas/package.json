@@ -1,0 +1,8 @@
+{
+  "name": "gpx-report-ci-publisher",
+  "private": true,
+  "packageManager": "pnpm@11.0.9",
+  "dependencies": {
+    "eas-cli": "28.5.0"
+  }
+}
