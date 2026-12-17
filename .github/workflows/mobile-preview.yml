@@ -1,4 +1,4 @@
-name: Mobile preview update
+name: Mobile preview deploy
 
 on:
   push:
@@ -13,12 +13,17 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  deploy:
+    name: Deploy ${{ matrix.platform }} preview
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, android]
     concurrency:
-      group: mobile-preview-update
+      group: mobile-preview-${{ matrix.platform }}
       cancel-in-progress: false
     defaults:
       run:
@@ -54,23 +59,35 @@ jobs:
           changed_paths=$(git diff --name-only HEAD FETCH_HEAD -- \
             frontend .github/eas .github/workflows/mobile-preview.yml)
           if [[ -n "$changed_paths" ]]; then
-            echo "::notice::Skipping publish because main has different mobile app or workflow files. Run this workflow from current main."
+            echo "::notice::Skipping deploy because main has different mobile app or workflow files. Run this workflow from current main."
           else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Publish to Expo preview
-        if: steps.freshness.outputs.publish == 'true'
+      - name: Build or update the Expo preview
+        if: steps.freshness.outputs.deploy == 'true'
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
           if [[ -z "$EXPO_TOKEN" ]]; then
             echo "::error::Add EXPO_TOKEN under Settings > Secrets and variables > Actions. See docs/SETUP.md."
             exit 1
           fi
 
-          "$GITHUB_WORKSPACE/.github/eas/node_modules/.bin/eas" update \
-            --channel preview \
-            --environment preview \
-            --platform all \
-            --non-interactive \
-            --message "GitHub ${GITHUB_SHA}"
+          eas="$GITHUB_WORKSPACE/.github/eas/node_modules/.bin/eas"
+          runtime_info=$("$eas" env:exec preview \
+            "EXPO_NO_DOTENV=1 pnpm exec expo-updates runtimeversion:resolve --platform $PLATFORM" \
+            --non-interactive)
+          runtime=$(jq -er '.runtimeVersion | strings | select(length > 0)' <<< "$runtime_info")
+          builds=$("$eas" build:list --platform "$PLATFORM" --build-profile preview \
+            --channel preview --distribution internal --runtime-version "$runtime" \
+            --status finished --limit 1 --json --non-interactive)
+          count=$(jq -er 'if type == "array" then length else error("Expected a build list") end' <<< "$builds")
+
+          if (( count > 0 )); then
+            "$eas" update --channel preview --environment preview --platform "$PLATFORM" \
+              --non-interactive --message "GitHub ${GITHUB_SHA}"
+          else
+            "$eas" build --profile preview --platform "$PLATFORM" \
+              --non-interactive --freeze-credentials --message "GitHub ${GITHUB_SHA}"
+          fi
