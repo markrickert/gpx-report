@@ -1,0 +1,55 @@
+name: Mobile preview update
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/mobile-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: mobile-preview-update
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install pnpm
+        run: npm install --global pnpm@11.0.9
+      - name: Install app dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Publish to Expo preview
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [[ -z "$EXPO_TOKEN" ]]; then
+            echo "::error::Add EXPO_TOKEN under Settings > Secrets and variables > Actions. See docs/SETUP.md."
+            exit 1
+          fi
+
+          npx --yes eas-cli@latest update \
+            --channel preview \
+            --environment preview \
+            --platform all \
+            --non-interactive \
+            --message "GitHub ${GITHUB_SHA}"
