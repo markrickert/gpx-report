@@ -184,11 +184,13 @@ function straightStretches(points, speeds) {
   return stretches;
 }
 
+// Bump when detector changes invalidate the segments stored with each route.
+export const LIFT_ANALYSIS_VERSION = 1;
+
 // An activity's distance and elevation totals with its lift rides taken out:
 // a ride isn't the person's own travel, so no stored total counts it.
-export function totalsExcludingLifts(parsed) {
+export function totalsExcludingLifts(parsed, lifts = detectLiftSegments(parsed.points)) {
   const { distanceMeters, totalElevationGain, totalElevationLoss } = parsed;
-  const lifts = detectLiftSegments(parsed.points);
   const liftTotal = (value) => lifts.reduce((sum, lift) => sum + Math.max(0, value(lift)), 0);
   return {
     distanceMeters: distanceMeters - liftTotal((lift) => lift.distanceMeters),

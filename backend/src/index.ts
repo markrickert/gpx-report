@@ -10,7 +10,7 @@ import http from "node:http";
 import { typeDefs } from "./graphql/typeDefs.js";
 import { resolvers } from "./graphql/resolvers.js";
 import { watchGpxDirectory } from "./gpx/watcher.js";
-import { pool } from "./db.js";
+import { migrateDatabase, pool } from "./db.js";
 import { getImmichSettings } from "./immich/settings.js";
 import { fetchImmichAssetStream } from "./immich/client.js";
 import { personFromHeader } from "./people.js";
@@ -21,6 +21,8 @@ const GPX_FILES_DIRECTORY = process.env.GPX_FILES_DIRECTORY;
 if (!GPX_FILES_DIRECTORY) {
   throw new Error("GPX_FILES_DIRECTORY environment variable is required");
 }
+
+await migrateDatabase();
 
 const app = express();
 const httpServer = http.createServer(app);
@@ -114,7 +116,8 @@ app.get("/api/export/full", async (req, res) => {
       a.*,
       ST_AsGeoJSON(r.route_geom)::json AS route_geom_geojson,
       r.elevation_profile_data,
-      r.points_data
+      r.points_data,
+      r.lift_analysis
     FROM activities a
     LEFT JOIN activity_routes r ON r.activity_id = a.id
     ORDER BY a.id

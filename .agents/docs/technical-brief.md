@@ -16,7 +16,7 @@
 - The web frontend container serves the web app and passes API requests to the backend. The whole app uses one address, so the web bundle needs no API address.
 - An optional development override mounts the source folders and runs the backend and the web frontend in watch mode.
 - The phone app reaches the server over the private network. The server address can be changed in the app settings without a new build.
-- An initialization script creates the schema only on a new database volume. There is no migration tool. For a schema change on a running deployment, apply the change manually, or rebuild the volume and then run reanalysis.
+- An initialization script creates the schema on a new database volume. For existing volumes, the backend applies the stored lift analysis migration at startup. Older manual migrations are documented in the setup guide.
 
 ## Data
 
