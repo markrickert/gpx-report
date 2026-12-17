@@ -7,7 +7,11 @@ import { parseSkizFile } from "../skiz/parser.js";
 import { isManualFilename, parseManualFile } from "../manual/parser.js";
 import { reverseGeocode } from "../geocoding.js";
 import { computeBestEfforts } from "../track/personalRecords.js";
-import { totalsExcludingLifts } from "../track/liftDetection.js";
+import {
+  detectLiftSegments,
+  LIFT_ANALYSIS_VERSION,
+  totalsExcludingLifts,
+} from "../track/liftDetection.js";
 import { fileIdentity } from "../people.js";
 
 function toLineStringWkt(points) {
@@ -50,10 +54,8 @@ export async function processFile(
     })),
   );
 
-  // Same lift-shape heuristic used live for the elevation-chart bands
-  // (track/liftDetection.js), run once here so every list, stat, and record
-  // built on the stored totals leaves lift rides out.
-  const totals = totalsExcludingLifts(parsed);
+  const segments = detectLiftSegments(parsed.points);
+  const totals = totalsExcludingLifts(parsed, segments);
 
   // Reverse-geocode the start point outside the transaction, before opening a
   // DB connection, so a slow Nominatim response doesn't hold a pool
@@ -136,17 +138,21 @@ export async function processFile(
     // A manual activity has no track, and route_geom can't hold an empty line.
     if (parsed.points.length > 0) {
       await client.query(
-        `INSERT INTO activity_routes (activity_id, route_geom, elevation_profile_data, points_data)
-         VALUES ($1, ST_GeomFromText($2, 4326), $3, $4)
+        `INSERT INTO activity_routes (
+           activity_id, route_geom, elevation_profile_data, points_data, lift_analysis
+         )
+         VALUES ($1, ST_GeomFromText($2, 4326), $3, $4, $5)
          ON CONFLICT (activity_id) DO UPDATE SET
            route_geom = EXCLUDED.route_geom,
            elevation_profile_data = EXCLUDED.elevation_profile_data,
-           points_data = EXCLUDED.points_data`,
+           points_data = EXCLUDED.points_data,
+           lift_analysis = EXCLUDED.lift_analysis`,
         [
           activityId,
           toLineStringWkt(parsed.points),
           JSON.stringify(parsed.elevationProfile),
           JSON.stringify(parsed.points),
+          JSON.stringify({ version: LIFT_ANALYSIS_VERSION, segments }),
         ],
       );
     }

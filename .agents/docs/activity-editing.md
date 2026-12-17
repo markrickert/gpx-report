@@ -27,7 +27,7 @@ This domain covers the web analysis of activities and the edits that change an a
 - **GPS outlier cleanup** removes points that imply an impossible jump in position. The preview parses a scratch copy with the real parser, so the preview statistics match the saved result. It works for all three formats.
 - **Elevation spike fix** replaces short, sharp elevation errors with values interpolated between the nearest good points. It changes only elevation and keeps every point.
 - **Terrain elevation** replaces every recorded elevation with the ground elevation from a terrain model. It is for a track with good positions and bad altitude. The preview loads only on request. It does not apply to flights.
-- **Lift detection** finds chairlift and gondola rides from the shape of the track. It only detects. It stores and changes nothing. A ride down counts only when it retraces a ride up. Ingestion uses it to leave lift rides out of every stored distance and elevation total.
+- **Lift detection** finds chairlift and gondola rides from the shape of the track. A ride down counts only when it retraces a ride up. Ingestion stores the detected segments alongside the route and uses them to leave lift rides out of the stored distance and elevation totals. Activity detail and Settings reuse those segments, with live detection for routes without a current result.
 
 ## Delete
 
