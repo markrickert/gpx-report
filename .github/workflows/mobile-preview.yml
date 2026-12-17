@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'frontend/**'
+      - '.github/eas/**'
       - '.github/workflows/mobile-preview.yml'
   workflow_dispatch:
 
@@ -38,7 +39,27 @@ jobs:
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
+      - name: Install locked EAS CLI
+        working-directory: .github/eas
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check for newer mobile changes
+        id: freshness
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            fetch --no-tags --depth=1 origin refs/heads/main
+
+          changed_paths=$(git diff --name-only HEAD FETCH_HEAD -- \
+            frontend .github/eas .github/workflows/mobile-preview.yml)
+          if [[ -n "$changed_paths" ]]; then
+            echo "::notice::Skipping publish because main has different mobile app or workflow files. Run this workflow from current main."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Publish to Expo preview
+        if: steps.freshness.outputs.publish == 'true'
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
@@ -47,7 +68,7 @@ jobs:
             exit 1
           fi
 
-          npx --yes eas-cli@latest update \
+          "$GITHUB_WORKSPACE/.github/eas/node_modules/.bin/eas" update \
             --channel preview \
             --environment preview \
             --platform all \
