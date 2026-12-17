@@ -1,7 +1,8 @@
+import { useIsFocused } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { ActivityTypePicker } from "@/components/activity-type-picker";
 import { LiveTrackMap } from "@/components/live-track-map";
 import { useActiveRecording } from "@/hooks/use-active-recording";
@@ -44,6 +45,7 @@ export function RecordScreen({ person }: { person: string | null }) {
   const colors = useTheme();
   const { unit } = useUnits();
   const { recording, points, refresh } = useActiveRecording();
+  const focused = useIsFocused();
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,6 +54,7 @@ export function RecordScreen({ person }: { person: string | null }) {
   const [title, setTitle] = useState<string | null>(null);
   const [activityType, setActivityType] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
+  const [saveFormDismissed, setSaveFormDismissed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [lowPower, setLowPowerState] = useState(getLowPower);
 
@@ -99,6 +102,13 @@ export function RecordScreen({ person }: { person: string | null }) {
       const result = await startRecording(person);
       if (result.error) setError(result.error);
       if (result.warning) setNote(result.warning);
+    });
+
+  const handleStop = () =>
+    run(async () => {
+      if (!recording) return;
+      setSaveFormDismissed(false);
+      await stopRecording(recording);
     });
 
   const handleSave = () =>
@@ -151,16 +161,8 @@ export function RecordScreen({ person }: { person: string | null }) {
   const weakCount = useMemo(() => points.filter(isWeakFix).length, [points]);
 
   return (
-    // The native safe area includes the tab bar, so sizing to it (instead of
-    // the scroll view's automatic inset) keeps the controls just above it.
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: colors.background }}>
-      <KeyboardAwareScrollView
-        contentContainerStyle={styles.container}
-        contentInsetAdjustmentBehavior="never"
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        bottomOffset={16}
-      >
+      <View style={styles.dashboard}>
         {!!error && <Text style={styles.error}>{error}</Text>}
         {note && <Text style={[styles.hint, { color: colors.textSecondary }]}>{note}</Text>}
 
@@ -195,48 +197,8 @@ export function RecordScreen({ person }: { person: string | null }) {
             {weakCount} of {points.length} points had a weak GPS signal.
           </Text>
         )}
-        {points.length === 0 && (
-          <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            {status === "recording"
-              ? "Waiting for a GPS fix…"
-              : "Start recording to see your live track."}
-          </Text>
-        )}
-
-        {status === "stopped" && (
-          <View style={styles.form}>
-            <Text style={[styles.label, { color: colors.text }]}>Title</Text>
-            <TextInput
-              value={shownTitle}
-              onChangeText={setTitle}
-              placeholderTextColor={colors.textSecondary}
-              style={[styles.input, { color: colors.text, borderColor: colors.backgroundSelected }]}
-            />
-            <Text style={[styles.label, { color: colors.text }]}>Activity type</Text>
-            {suggestions.length > 0 && (
-              <Text style={[styles.hint, { color: colors.textSecondary }]}>
-                Outlined types are suggested from your speed and elevation.
-              </Text>
-            )}
-            <ActivityTypePicker
-              value={chosenType}
-              onChange={setActivityType}
-              suggestions={suggestions}
-            />
-            <Text style={[styles.label, { color: colors.text }]}>Note</Text>
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="How did it go?"
-              placeholderTextColor={colors.textSecondary}
-              multiline
-              style={[
-                styles.input,
-                styles.noteInput,
-                { color: colors.text, borderColor: colors.backgroundSelected },
-              ]}
-            />
-          </View>
+        {status === "recording" && points.length === 0 && (
+          <Text style={[styles.hint, { color: colors.textSecondary }]}>Waiting for a GPS fix…</Text>
         )}
 
         {(status === "idle" || status === "paused") && (
@@ -244,8 +206,8 @@ export function RecordScreen({ person }: { person: string | null }) {
             <View style={styles.lowPowerText}>
               <Text style={[styles.label, { color: colors.text }]}>Low power</Text>
               <Text style={[styles.hint, { color: colors.textSecondary }]}>
-                GPS points saved once a minute, for long days away from a charger. Applies at the
-                next {status === "idle" ? "Start" : "Resume"}.
+                Save GPS points once a minute starting at the next{" "}
+                {status === "idle" ? "Start" : "Resume"}.
               </Text>
             </View>
             <Switch
@@ -271,12 +233,7 @@ export function RecordScreen({ person }: { person: string | null }) {
                 onPress={() => run(() => pauseRecording(recording))}
                 disabled={busy}
               />
-              <Button
-                label="Stop"
-                color="#dc2626"
-                onPress={() => run(() => stopRecording(recording))}
-                disabled={busy}
-              />
+              <Button label="Stop" color="#dc2626" onPress={handleStop} disabled={busy} />
             </>
           )}
           {status === "paused" && recording && (
@@ -287,38 +244,115 @@ export function RecordScreen({ person }: { person: string | null }) {
                 onPress={() => run(() => resumeRecording(recording))}
                 disabled={busy}
               />
-              <Button
-                label="Stop"
-                color="#dc2626"
-                onPress={() => run(() => stopRecording(recording))}
-                disabled={busy}
-              />
+              <Button label="Stop" color="#dc2626" onPress={handleStop} disabled={busy} />
             </>
           )}
-          {status === "stopped" && recording && (
-            <>
-              <Button label="Save" color="#16a34a" onPress={handleSave} disabled={busy} />
-              <Button
-                label="Resume"
-                color="#d97706"
-                onPress={() => run(() => resumeRecording(recording))}
-                disabled={busy}
-              />
-              <Button
-                label="Discard"
-                color="#6b7280"
-                onPress={() =>
-                  run(() => {
-                    resetForm();
-                    discardRecording(recording);
-                  })
-                }
-                disabled={busy}
-              />
-            </>
+          {status === "stopped" && (
+            <Button
+              label="Review & save"
+              color="#16a34a"
+              onPress={() => {
+                setError(null);
+                setSaveFormDismissed(false);
+              }}
+              disabled={busy}
+            />
           )}
         </View>
-      </KeyboardAwareScrollView>
+      </View>
+
+      {status === "stopped" && recording && (
+        <Modal
+          visible={focused && !saveFormDismissed}
+          animationType="slide"
+          onRequestClose={() => {
+            if (!busy) setSaveFormDismissed(true);
+          }}
+        >
+          <SafeAreaProvider>
+            <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+              <View style={styles.saveHeader}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => setSaveFormDismissed(true)}
+                  style={styles.backButton}
+                >
+                  <Text style={[styles.label, { color: colors.text }]}>Back to track</Text>
+                </Pressable>
+                <Text accessibilityRole="header" style={[styles.tileValue, { color: colors.text }]}>
+                  Save recording
+                </Text>
+              </View>
+              <KeyboardAwareScrollView
+                contentContainerStyle={styles.saveContent}
+                contentInsetAdjustmentBehavior="never"
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="interactive"
+                bottomOffset={16}
+              >
+                {!!error && <Text style={styles.error}>{error}</Text>}
+                <View style={styles.form}>
+                  <Text style={[styles.label, { color: colors.text }]}>Title</Text>
+                  <TextInput
+                    value={shownTitle}
+                    onChangeText={setTitle}
+                    placeholderTextColor={colors.textSecondary}
+                    style={[
+                      styles.input,
+                      { color: colors.text, borderColor: colors.backgroundSelected },
+                    ]}
+                  />
+                  <Text style={[styles.label, { color: colors.text }]}>Activity type</Text>
+                  {suggestions.length > 0 && (
+                    <Text style={[styles.hint, { color: colors.textSecondary }]}>
+                      Outlined types are suggested from your speed and elevation.
+                    </Text>
+                  )}
+                  <ActivityTypePicker
+                    value={chosenType}
+                    onChange={setActivityType}
+                    suggestions={suggestions}
+                  />
+                  <Text style={[styles.label, { color: colors.text }]}>Note</Text>
+                  <TextInput
+                    value={notes}
+                    onChangeText={setNotes}
+                    placeholder="How did it go?"
+                    placeholderTextColor={colors.textSecondary}
+                    multiline
+                    style={[
+                      styles.input,
+                      styles.noteInput,
+                      { color: colors.text, borderColor: colors.backgroundSelected },
+                    ]}
+                  />
+                </View>
+                <View style={styles.controls}>
+                  <Button label="Save" color="#16a34a" onPress={handleSave} disabled={busy} />
+                  <Button
+                    label="Resume"
+                    color="#d97706"
+                    onPress={() => run(() => resumeRecording(recording))}
+                    disabled={busy}
+                  />
+                  <Button
+                    label="Discard"
+                    color="#6b7280"
+                    onPress={() =>
+                      run(() => {
+                        resetForm();
+                        discardRecording(recording);
+                      })
+                    }
+                    disabled={busy}
+                  />
+                </View>
+              </KeyboardAwareScrollView>
+            </SafeAreaView>
+          </SafeAreaProvider>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 }
@@ -365,10 +399,10 @@ function Button({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    padding: 16,
-    gap: 16,
+  dashboard: {
+    flex: 1,
+    padding: 12,
+    gap: 8,
     width: "100%",
     maxWidth: 800,
     alignSelf: "center",
@@ -376,10 +410,13 @@ const styles = StyleSheet.create({
   hint: { fontSize: 14 },
   error: { color: "#dc2626", fontSize: 14 },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tile: { flexGrow: 1, flexBasis: "40%", padding: 12, borderRadius: 12, borderCurve: "continuous" },
-  tileValue: { fontSize: 22, fontWeight: "600", fontVariant: ["tabular-nums"] },
-  tileLabel: { fontSize: 13 },
-  map: { flex: 1, minHeight: 240, borderRadius: 12, overflow: "hidden" },
+  tile: { flexGrow: 1, flexBasis: "30%", padding: 8, borderRadius: 12, borderCurve: "continuous" },
+  tileValue: { fontSize: 20, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  tileLabel: { fontSize: 12 },
+  map: { flex: 1, borderRadius: 12, overflow: "hidden" },
+  saveHeader: { paddingHorizontal: 16, width: "100%", maxWidth: 800, alignSelf: "center" },
+  backButton: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
+  saveContent: { padding: 16, gap: 16, width: "100%", maxWidth: 800, alignSelf: "center" },
   form: { gap: 8 },
   label: { fontSize: 15, fontWeight: "600" },
   input: { borderWidth: 1, borderRadius: 8, padding: 10, fontSize: 16 },
