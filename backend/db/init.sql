@@ -99,7 +99,8 @@ CREATE TABLE IF NOT EXISTS activity_routes (
   elevation_profile_data  JSONB,
   -- Full point list (lat/lon/elevation/timestamp) for map rendering; route_geom
   -- alone can't carry elevation/timestamp per-point via simple GeoJSON round-trip.
-  points_data             JSONB
+  points_data             JSONB,
+  lift_analysis           JSONB
 );
 
 CREATE INDEX IF NOT EXISTS idx_activity_routes_geom ON activity_routes USING GIST (route_geom);

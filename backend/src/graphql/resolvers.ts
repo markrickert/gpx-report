@@ -30,7 +30,11 @@ import {
 import { removeIgcTrackPoints, fixIgcElevations } from "../igc/writer.js";
 import { activityTypeToRawType } from "../gpx/parser.js";
 import { detectOutliers } from "../track/outliers.js";
-import { detectLiftSegments, totalsExcludingLifts } from "../track/liftDetection.js";
+import {
+  detectLiftSegments,
+  LIFT_ANALYSIS_VERSION,
+  totalsExcludingLifts,
+} from "../track/liftDetection.js";
 import { detectElevationSpikes, correctElevationSpikes } from "../track/elevationSpikes.js";
 import { haversineMeters, computeTrackStats } from "../track/geo.js";
 import { computeElevationGainLoss } from "../track/elevation.js";
@@ -964,16 +968,23 @@ export const resolvers = {
     activitiesWithLiftSegments: async (_parent, _args, context) => {
       const { rows } = await pool.query(
         `
-        SELECT a.id, a.title, a.activity_type, a.start_time, r.points_data
+        SELECT a.id, a.title, a.activity_type, a.start_time,
+               analysis.segments AS lift_segments,
+               CASE WHEN analysis.segments IS NULL THEN r.points_data END AS points_data
         FROM activities a
         JOIN activity_routes r ON r.activity_id = a.id
+        CROSS JOIN LATERAL (
+          SELECT CASE WHEN r.lift_analysis->>'version' = $2
+                      THEN r.lift_analysis->'segments' END AS segments
+        ) analysis
         WHERE ${visibleTo("a", 1)}
+          AND analysis.segments IS DISTINCT FROM '[]'::jsonb
       `,
-        [personOf(context)],
+        [personOf(context), LIFT_ANALYSIS_VERSION],
       );
       return rows
         .map((row) => {
-          const segments = detectLiftSegments(row.points_data || []);
+          const segments = row.lift_segments ?? detectLiftSegments(row.points_data ?? []);
           return {
             activityId: row.id,
             title: row.title,
@@ -1599,14 +1610,17 @@ export const resolvers = {
 
     route: async (parent) => {
       const { rows } = await pool.query(
-        "SELECT points_data, elevation_profile_data FROM activity_routes WHERE activity_id = $1",
-        [parent.id],
+        `SELECT points_data, elevation_profile_data,
+                CASE WHEN lift_analysis->>'version' = $2
+                     THEN lift_analysis->'segments' END AS lift_segments
+         FROM activity_routes WHERE activity_id = $1`,
+        [parent.id, LIFT_ANALYSIS_VERSION],
       );
       const row = rows[0];
       return {
         coordinates: row?.points_data ?? [],
         elevationProfile: row?.elevation_profile_data ?? [],
-        liftSegments: detectLiftSegments(row?.points_data ?? []),
+        liftSegments: row?.lift_segments ?? detectLiftSegments(row?.points_data ?? []),
       };
     },
 

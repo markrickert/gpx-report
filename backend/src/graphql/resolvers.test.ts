@@ -13,7 +13,8 @@ import AdmZip from "adm-zip";
 
 vi.mock("../db.js", () => ({ pool: { query: vi.fn(), connect: vi.fn() } }));
 vi.mock("../track/outliers.js", () => ({ detectOutliers: vi.fn() }));
-vi.mock("../track/liftDetection.js", () => ({
+vi.mock("../track/liftDetection.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../track/liftDetection.js")>()),
   detectLiftSegments: vi.fn(),
   totalsExcludingLifts: vi.fn((parsed) => parsed),
 }));
@@ -28,7 +29,8 @@ vi.mock("../track/geo.js", async (importOriginal) => {
 
 const { pool } = (await import("../db.js")) as any;
 const { detectOutliers } = (await import("../track/outliers.js")) as any;
-const { detectLiftSegments } = (await import("../track/liftDetection.js")) as any;
+const { detectLiftSegments, LIFT_ANALYSIS_VERSION } =
+  (await import("../track/liftDetection.js")) as any;
 const { computeTrackStats } = (await import("../track/geo.js")) as any;
 const { processFile } = (await import("../gpx/processor.js")) as any;
 const { backupFile } = await import("../backup.js");
@@ -254,15 +256,21 @@ describe("activitiesWithLiftSegments", () => {
   it("excludes activities with no detected lift segments and sorts the rest by total gain descending", async () => {
     pool.query.mockResolvedValue({
       rows: [
-        { id: 1, title: "No lifts", activity_type: "Hiking", start_time: "t1", points_data: [] },
-        { id: 2, title: "Small lift", activity_type: "Skiing", start_time: "t2", points_data: [] },
+        { id: 1, title: "No lifts", activity_type: "Hiking", start_time: "t1", lift_segments: [] },
+        {
+          id: 2,
+          title: "Small lift",
+          activity_type: "Skiing",
+          start_time: "t2",
+          lift_segments: [{ elevationGainMeters: 100 }],
+        },
         { id: 3, title: "Big lift", activity_type: "Skiing", start_time: "t3", points_data: [] },
       ],
     });
-    detectLiftSegments
-      .mockReturnValueOnce([]) // activity 1: no lifts
-      .mockReturnValueOnce([{ elevationGainMeters: 100 }]) // activity 2
-      .mockReturnValueOnce([{ elevationGainMeters: 300 }, { elevationGainMeters: 50 }]); // activity 3
+    detectLiftSegments.mockReturnValueOnce([
+      { elevationGainMeters: 300 },
+      { elevationGainMeters: 50 },
+    ]);
 
     const result = await activitiesWithLiftSegments(null, {}, mark);
 
@@ -270,6 +278,11 @@ describe("activitiesWithLiftSegments", () => {
     expect(result[0].liftSegmentCount).toBe(2);
     expect(result[0].totalLiftElevationGainMeters).toBe(350);
     expect(result[1].totalLiftElevationGainMeters).toBe(100);
+    expect(detectLiftSegments).toHaveBeenCalledExactlyOnceWith([]);
+    expect(pool.query).toHaveBeenLastCalledWith(expect.any(String), [
+      "mark",
+      LIFT_ANALYSIS_VERSION,
+    ]);
   });
 
   it("clamps negative segment elevation gains to 0 rather than letting them reduce the total", async () => {
@@ -283,6 +296,39 @@ describe("activitiesWithLiftSegments", () => {
 
     const result = await activitiesWithLiftSegments(null, {}, mark);
     expect(result[0].totalLiftElevationGainMeters).toBe(100);
+  });
+});
+
+describe("Activity.route lift analysis", () => {
+  beforeEach(() => {
+    detectLiftSegments.mockReset();
+  });
+
+  it.each([[[]], [[{ startIndex: 0, endIndex: 1 }]]])(
+    "returns stored lift segments %j without running the detector",
+    async (segments) => {
+      const points = [{ lat: 45, lon: 7 }];
+      const profile = [{ elevation: 1500 }];
+      pool.query.mockResolvedValue({
+        rows: [{ points_data: points, elevation_profile_data: profile, lift_segments: segments }],
+      });
+
+      expect(await resolvers.Activity.route({ id: 1 })).toEqual({
+        coordinates: points,
+        elevationProfile: profile,
+        liftSegments: segments,
+      });
+      expect(detectLiftSegments).not.toHaveBeenCalled();
+    },
+  );
+
+  it("detects lifts when the database has no current analysis", async () => {
+    const points = [{ lat: 45, lon: 7 }];
+    pool.query.mockResolvedValue({ rows: [{ points_data: points, lift_segments: null }] });
+    detectLiftSegments.mockReturnValueOnce([]);
+
+    expect((await resolvers.Activity.route({ id: 1 })).liftSegments).toEqual([]);
+    expect(detectLiftSegments).toHaveBeenCalledExactlyOnceWith(points);
   });
 });
 

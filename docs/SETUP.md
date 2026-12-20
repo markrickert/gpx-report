@@ -47,7 +47,8 @@ gpx-report/
 
 The repo-root `docker-compose.yml` already defines the `db` service (`postgis/postgis:15-3.4`), reading `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` from `.env` (see `.env.example`). `docker compose up` (or `up -d db`) starts it; `backend/db/init.sql` is mounted into the image's init-script directory and runs automatically the *first* time the `db_data` volume is created.
 
-*   **Schema changes to an existing deployment:** `init.sql` will not re-run against an existing volume. Apply changes by hand with `psql` (or `docker compose exec db psql -U $POSTGRES_USER -d $POSTGRES_DB`) — there is no migration tool. See `docs/TODO.md`.
+*   **Stored lift analysis migration:** The backend adds `activity_routes.lift_analysis` if needed before it starts serving requests. The database role must be able to alter the table when the column is missing. Startup replay and reanalysis populate the column. Older routes use live detection until they are processed.
+*   **Older schema changes:** `init.sql` runs only on new volumes. Use the manual migrations below if your deployment still needs the accounts or trips changes.
 *   **Accounts migration (existing deployments):**
     1.  Open a DB shell: `docker compose exec db psql -U $POSTGRES_USER -d $POSTGRES_DB`.
     2.  Run:

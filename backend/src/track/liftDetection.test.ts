@@ -1,7 +1,35 @@
 import { describe, it, expect } from "vitest";
-import { detectLiftSegments } from "./liftDetection.js";
+import { detectLiftSegments, totalsExcludingLifts } from "./liftDetection.js";
 
 const START_TIME = Date.parse("2024-01-01T00:00:00Z");
+
+it("uses supplied lift segments to adjust totals without reading the track", () => {
+  const totals = { distanceMeters: 2000, totalElevationGain: 300, totalElevationLoss: 200 };
+  const lifts = [
+    {
+      startIndex: 0,
+      endIndex: 10,
+      durationSeconds: 200,
+      avgSpeedMps: 3,
+      distanceMeters: 600,
+      elevationGainMeters: 150,
+    },
+    {
+      startIndex: 20,
+      endIndex: 30,
+      durationSeconds: 200,
+      avgSpeedMps: 3,
+      distanceMeters: 600,
+      elevationGainMeters: -150,
+    },
+  ];
+
+  expect(totalsExcludingLifts(totals, lifts)).toEqual({
+    distanceMeters: 800,
+    totalElevationGain: 150,
+    totalElevationLoss: 50,
+  });
+});
 
 // Straight line north, steady speed/climb, one stop partway through —
 // modeling a chairlift restart.

@@ -18,6 +18,7 @@ import { readFile, mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { LIFT_ANALYSIS_VERSION } from "../track/liftDetection.js";
 
 vi.mock("../geocoding.js", () => ({ reverseGeocode: vi.fn() }));
 
@@ -196,6 +197,7 @@ describe("processFile", () => {
     );
     expect(routeRows).toHaveLength(1);
     expect(routeRows[0].points_data).toHaveLength(30);
+    expect(routeRows[0].lift_analysis).toEqual({ version: LIFT_ANALYSIS_VERSION, segments: [] });
 
     const { rows: countRows } = await pool.query("SELECT COUNT(*)::int FROM activities");
     expect(countRows[0].count).toBe(1);
@@ -203,11 +205,16 @@ describe("processFile", () => {
 
   it("updates the existing row via ON CONFLICT rather than duplicating it", async () => {
     const filename = "conflict-test.gpx";
-    const filePath = await writeGpxFile(filename, pointsToGpx(hikerPoints({})));
+    const filePath = await writeGpxFile(filename, pointsToGpx(liftPoints({})));
     const firstId = await processFile(filePath, { skipGeocode: true });
+    const { rows: initialRoutes } = await pool.query(
+      "SELECT lift_analysis FROM activity_routes WHERE activity_id = $1",
+      [firstId],
+    );
+    expect(initialRoutes[0].lift_analysis.version).toBe(LIFT_ANALYSIS_VERSION);
+    expect(initialRoutes[0].lift_analysis.segments).toHaveLength(1);
 
-    // Re-write the same filename with different track data (a longer,
-    // steeper climb) and re-process.
+    // Replace the lift ride with a walk and re-process.
     await writeFile(filePath, pointsToGpx(hikerPoints({ count: 40 })), "utf-8");
     const secondId = await processFile(filePath, { skipGeocode: true });
 
@@ -217,10 +224,11 @@ describe("processFile", () => {
     expect(rows[0].count).toBe(1);
 
     const { rows: routeRows } = await pool.query(
-      "SELECT points_data FROM activity_routes WHERE activity_id = $1",
+      "SELECT points_data, lift_analysis FROM activity_routes WHERE activity_id = $1",
       [firstId],
     );
     expect(routeRows[0].points_data).toHaveLength(40);
+    expect(routeRows[0].lift_analysis).toEqual({ version: LIFT_ANALYSIS_VERSION, segments: [] });
   });
 
   it("is idempotent: processing the same unchanged file twice yields the same end state", async () => {
