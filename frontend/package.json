@@ -34,6 +34,7 @@
     "expo-widgets": "~57.0.28",
     "graphql": "^16.14.2",
     "leaflet": "^1.9.4",
+    "leaflet-rotate": "0.2.8",
     "leaflet.heat": "^0.2.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",

@@ -262,9 +262,15 @@ export const typeDefs = `#graphql
     goalMaxMeters: Float
     "The top of each week's range, weeklyTargetsMeters being the bottoms. Null when the goal is a single distance."
     weeklyTargetsMaxMeters: [Float!]
+    "The first day of the trip itself (YYYY-MM-DD), after training. Null until set."
+    onTripStartDate: String
+    "The last day of the trip itself (YYYY-MM-DD), inclusive. Null until set."
+    onTripEndDate: String
     participants: [TripParticipant!]!
     "The requesting person's own activities in the window, oldest first."
     myActivities: [TripActivity!]!
+    "The requesting person's own activities between the on-trip dates, oldest first. Empty until those dates are set."
+    recapActivities: [Activity!]!
   }
 
   "An activity with no track. startTime is the instant the client picked for the day; without durationSeconds the activity has no time or speed."
@@ -290,6 +296,9 @@ export const typeDefs = `#graphql
     goalMaxMeters: Float
     "The top of each week's range. When given, the top of the goal is their sum."
     weeklyTargetsMaxMeters: [Float!]
+    "The trip itself. Give both or neither."
+    onTripStartDate: String
+    onTripEndDate: String
     participants: [String!]!
   }
 

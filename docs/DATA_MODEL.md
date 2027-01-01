@@ -79,6 +79,8 @@ A trip someone is training for. Every activity a participant can see between `st
 | `trips`             | `weekly_targets_meters` | `JSONB` |                                       | Optional plan: one target per week from `start_date`, the last week running through `end_date`. `goal_meters` is then their sum. |
 | `trips`             | `goal_max_meters` | `NUMERIC` |                                         | Top of a goal given as a range, `goal_meters` being the bottom. Null for a single goal. |
 | `trips`             | `weekly_targets_max_meters` | `JSONB` |                                 | Top of each week's range, `weekly_targets_meters` being the bottoms. `goal_max_meters` is then their sum. Null for a single goal. |
+| `trips`             | `on_trip_start_date` | `DATE` | `NULLABLE` | First day of the trip itself, after training. Null until set; set together with `on_trip_end_date`. |
+| `trips`             | `on_trip_end_date` | `DATE` | `NULLABLE` | Last day of the trip itself, inclusive. The recap shows activities between the two. |
 | `trips`             | `created_at`  | `TIMESTAMPTZ`  | `NOT NULL DEFAULT NOW()`                      |                                            |
 | `trip_participants` | `trip_id`     | `INTEGER`      | `REFERENCES trips(id) ON DELETE CASCADE`, PK  |                                            |
 | `trip_participants` | `person`      | `VARCHAR(64)`  | `NOT NULL`, PK                                | Someone training for the trip. Indexed.    |
@@ -224,6 +226,9 @@ type Trip {
   weeklyTargetsMaxMeters: [Float!]  # top of each week's range, or null
   participants: [TripParticipant!]! # each person's total, from what THAT person can see
   myActivities: [TripActivity!]!    # the requester's own activities in the window, oldest first
+  onTripStartDate: String           # YYYY-MM-DD, the trip itself; null until set
+  onTripEndDate: String             # YYYY-MM-DD, inclusive
+  recapActivities: [Activity!]!     # the requester's visible activities between the on-trip dates, oldest first; empty until set
 }
 type TripParticipant { person: String!  equivalentMeters: Float! }
 type TripActivity {
@@ -241,6 +246,7 @@ input TripInput { name: String!  startDate: String!  endDate: String!  goalMeter
 - `Mutation.addManualActivity(input: ManualActivityInput!, clientId)` writes `<person>/manual-<id>.manual.json` (`title`, `activityType`, `startTime`, `distanceMeters`, optional `durationSeconds`, `elevationGainMeters`, `notes`) and ingests it; a repeated `clientId` returns the first save. `Mutation.updateManualActivity(id, input)` rewrites every field for the owner. `Activity.isManual` is true for these. They have no `activity_routes` row, a `duration_seconds` of 0 when none was given, and are left out of `personalRecordsByType`.
 - `TripInput` also takes `countsElevation` (default true) and `weeklyTargetsMeters`. A plan needs exactly `tripWeekCount(startDate, endDate)` targets (`backend/src/trips/weeks.ts`: whole weeks from the start date, leftover days folded into the last week), and the goal becomes their sum.
 - `TripInput` also takes `goalMaxMeters` and `weeklyTargetsMaxMeters`, the top of a goal given as a range. `goalMeters` and `weeklyTargetsMeters` are then the bottom. Each top must be at least its bottom, a plan's top is the sum of its weekly tops, and a top equal to the bottom is saved as null.
+- `TripInput` also takes `onTripStartDate` and `onTripEndDate`, the days of the trip itself. Give both or neither; the last day can't be before the first.
 - Other participants only ever see a total. The activities behind it stay under the normal visibility rule.
 
 ### Immich media gallery types

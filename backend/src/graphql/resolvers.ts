@@ -112,7 +112,9 @@ function visibleTo(alias, n) {
 // shift by the server's UTC offset.
 const TRIP_COLUMNS = `t.id, t.name, to_char(t.start_date, 'YYYY-MM-DD') AS start_date,
   to_char(t.end_date, 'YYYY-MM-DD') AS end_date, t.goal_meters, t.counts_elevation,
-  t.weekly_targets_meters, t.goal_max_meters, t.weekly_targets_max_meters`;
+  t.weekly_targets_meters, t.goal_max_meters, t.weekly_targets_max_meters,
+  to_char(t.on_trip_start_date, 'YYYY-MM-DD') AS on_trip_start_date,
+  to_char(t.on_trip_end_date, 'YYYY-MM-DD') AS on_trip_end_date`;
 
 function mapTripRow(row) {
   return {
@@ -125,6 +127,8 @@ function mapTripRow(row) {
     weeklyTargetsMeters: row.weekly_targets_meters,
     goalMaxMeters: row.goal_max_meters == null ? null : Number(row.goal_max_meters),
     weeklyTargetsMaxMeters: row.weekly_targets_max_meters,
+    onTripStartDate: row.on_trip_start_date ?? null,
+    onTripEndDate: row.on_trip_end_date ?? null,
   };
 }
 
@@ -1473,6 +1477,19 @@ export const resolvers = {
         weeklyTargetsMaxMeters = null;
       }
       const countsElevation = input.countsElevation ?? true;
+      const onTripStartDate = input.onTripStartDate || null;
+      const onTripEndDate = input.onTripEndDate || null;
+      if (Boolean(onTripStartDate) !== Boolean(onTripEndDate)) {
+        throw new Error("Give both days of the trip, or neither");
+      }
+      if (onTripStartDate) {
+        if (!DATE_RE.test(onTripStartDate) || !DATE_RE.test(onTripEndDate)) {
+          throw new Error("Dates must be YYYY-MM-DD");
+        }
+        if (onTripEndDate < onTripStartDate) {
+          throw new Error("The trip's last day is before its first");
+        }
+      }
       if (id && !(await findTrip(id, context))) throw new Error("Trip not found");
 
       const known = await listPeople(GPX_FILES_DIRECTORY);
@@ -1493,6 +1510,8 @@ export const resolvers = {
         weeklyTargetsMeters && JSON.stringify(weeklyTargetsMeters),
         goalMaxMeters,
         weeklyTargetsMaxMeters && JSON.stringify(weeklyTargetsMaxMeters),
+        onTripStartDate,
+        onTripEndDate,
       ];
       const client = await pool.connect();
       let tripId = id;
@@ -1502,8 +1521,8 @@ export const resolvers = {
           await client.query(
             `UPDATE trips SET name = $1, start_date = $2, end_date = $3, goal_meters = $4,
                counts_elevation = $5, weekly_targets_meters = $6, goal_max_meters = $7,
-               weekly_targets_max_meters = $8
-             WHERE id = $9`,
+               weekly_targets_max_meters = $8, on_trip_start_date = $9, on_trip_end_date = $10
+             WHERE id = $11`,
             [...values, id],
           );
           await client.query("DELETE FROM trip_participants WHERE trip_id = $1", [id]);
@@ -1511,8 +1530,8 @@ export const resolvers = {
           const { rows } = await client.query(
             `INSERT INTO trips
                (name, start_date, end_date, goal_meters, counts_elevation, weekly_targets_meters,
-                goal_max_meters, weekly_targets_max_meters)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+                goal_max_meters, weekly_targets_max_meters, on_trip_start_date, on_trip_end_date)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
             values,
           );
           tripId = rows[0].id;
@@ -1541,6 +1560,8 @@ export const resolvers = {
         weeklyTargetsMeters,
         goalMaxMeters,
         weeklyTargetsMaxMeters,
+        onTripStartDate,
+        onTripEndDate,
       };
     },
 
@@ -1571,6 +1592,21 @@ export const resolvers = {
     },
 
     myActivities: (parent, _args, context) => tripActivities(parent, personOf(context)),
+
+    // The requester's own view, like myActivities: a recap never shows
+    // another participant's activities unless they were shared.
+    recapActivities: async (parent, _args, context) => {
+      if (!parent.onTripStartDate) return [];
+      const { rows } = await pool.query(
+        `SELECT a.* FROM activities a
+         WHERE ${visibleTo("a", 1)}
+           AND a.start_time >= $2::date
+           AND a.start_time < $3::date + 1
+         ORDER BY a.start_time`,
+        [personOf(context), parent.onTripStartDate, parent.onTripEndDate],
+      );
+      return rows.map(mapActivityRow);
+    },
   },
 
   Activity: {

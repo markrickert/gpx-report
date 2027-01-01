@@ -371,7 +371,15 @@ export default function TripDetail() {
         />
       ) : (
         <p className="trip-dates">
-          {formatTripDate(trip.startDate)} – {formatTripDate(trip.endDate)}
+          Training {formatTripDate(trip.startDate)} – {formatTripDate(trip.endDate)}
+          {trip.onTripStartDate && (
+            <>
+              {" · "}On the trip {formatTripDate(trip.onTripStartDate)} –{" "}
+              {formatTripDate(trip.onTripEndDate)}
+              {" · "}
+              <Link to={href(`/trips/${trip.id}/recap`)}>View the trip recap →</Link>
+            </>
+          )}
         </p>
       )}
 

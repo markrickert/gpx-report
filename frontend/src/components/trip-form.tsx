@@ -16,6 +16,8 @@ export function TripForm({ trip = null, onSaved, onCancel }) {
   const [name, setName] = useState(trip?.name ?? "");
   const [startDate, setStartDate] = useState(trip?.startDate ?? localDate());
   const [endDate, setEndDate] = useState(trip?.endDate ?? "");
+  const [onTripStartDate, setOnTripStartDate] = useState(trip?.onTripStartDate ?? "");
+  const [onTripEndDate, setOnTripEndDate] = useState(trip?.onTripEndDate ?? "");
   const [goal, setGoal] = useState(
     trip ? String(Number(distanceValue(trip.goalMeters, unit).toFixed(1))) : "",
   );
@@ -77,6 +79,8 @@ export function TripForm({ trip = null, onSaved, onCancel }) {
             weeklyTargetsMaxMeters: planned
               ? weekHighs.map((w) => w / distanceValue(1, unit))
               : null,
+            onTripStartDate: onTripStartDate || null,
+            onTripEndDate: onTripEndDate || null,
             participants,
           },
         },
@@ -110,6 +114,25 @@ export function TripForm({ trip = null, onSaved, onCancel }) {
           min={startDate}
           onChange={(e) => setEndDate(e.target.value)}
           required
+        />
+      </label>
+      <label>
+        On the trip from (optional)
+        <input
+          type="date"
+          value={onTripStartDate}
+          onChange={(e) => setOnTripStartDate(e.target.value)}
+          required={Boolean(onTripEndDate)}
+        />
+      </label>
+      <label>
+        On the trip until
+        <input
+          type="date"
+          value={onTripEndDate}
+          min={onTripStartDate}
+          onChange={(e) => setOnTripEndDate(e.target.value)}
+          required={Boolean(onTripStartDate)}
         />
       </label>
       {planned ? (

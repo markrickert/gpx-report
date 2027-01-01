@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { localDate, tripMaxPlan, tripPace, tripTargetLine, tripWeekCount } from "./trip-pace";
+import {
+  localDate,
+  tripMaxPlan,
+  tripPace,
+  tripShown,
+  tripTargetLine,
+  tripWeekCount,
+} from "./trip-pace";
 
 // A 100-day window with a 100km goal: 1km expected per day.
 const trip = { goalMeters: 100000, startDate: "2026-01-01", endDate: "2026-04-10" };
@@ -157,5 +164,13 @@ describe("a goal given as a range", () => {
     const firstWeek = tripPace({ ...planned, totalMeters: 4000, today: "2026-10-07" });
     expect(firstWeek.neededThisWeekMeters).toBeCloseTo(6000);
     expect(firstWeek.neededThisWeekMaxMeters).toBeCloseTo(11000);
+  });
+});
+
+describe("tripShown", () => {
+  it("shows a trip through 14 days after its end date", () => {
+    expect(tripShown(trip, "2026-04-10")).toBe(true);
+    expect(tripShown(trip, "2026-04-24")).toBe(true);
+    expect(tripShown(trip, "2026-04-25")).toBe(false);
   });
 });

@@ -12,7 +12,7 @@ import {
 import { GET_TRIPS } from "@/graphql/queries";
 import { useTheme } from "@/hooks/use-theme";
 import { DEFAULT_PERSON, personSlug, usePerson } from "@/lib/person";
-import { tripPace } from "@/utils/trip-pace";
+import { tripPace, tripShown } from "@/utils/trip-pace";
 import { useUnits } from "@/utils/units";
 
 type Trip = {
@@ -25,7 +25,7 @@ type Trip = {
   participants: { person: string; equivalentMeters: number }[];
 };
 
-/** The trips this phone's person is still training for, with their own progress. */
+/** The trips this phone's person is training for or on, with their own progress. */
 export function TripsCard() {
   const colors = useTheme();
   const { unit } = useUnits();
@@ -37,9 +37,7 @@ export function TripsCard() {
       refetch().catch(() => {});
     }, [refetch]),
   );
-  const trips: Trip[] = (data?.trips ?? []).filter(
-    (trip: Trip) => !tripPace({ ...trip, totalMeters: 0 }).isPast,
-  );
+  const trips: Trip[] = (data?.trips ?? []).filter((trip: Trip) => tripShown(trip));
 
   return (
     <View style={styles.card}>
@@ -59,7 +57,9 @@ export function TripsCard() {
               <View style={styles.line}>
                 <Text style={[styles.title, { color: colors.text }]}>{trip.name}</Text>
                 <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                  {`${daysRemaining} ${daysRemaining === 1 ? "day" : "days"} left`}
+                  {daysRemaining === 0
+                    ? "Training done"
+                    : `${daysRemaining} ${daysRemaining === 1 ? "day" : "days"} left`}
                 </Text>
               </View>
               <View style={[styles.bar, { backgroundColor: colors.border }]}>

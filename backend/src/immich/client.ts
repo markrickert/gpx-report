@@ -56,6 +56,11 @@ export async function searchMetadataByTimeWindow(
     const body: any = await res.json();
     const items = body?.assets?.items ?? [];
     for (const item of items) {
+      // Skip hidden assets: a motion photo's video half is a hidden asset
+      // with no thumbnail (Immich skips thumbnail generation for hidden
+      // assets), and its visible still already represents it. Older Immich
+      // versions expose `isVisible` instead of `visibility`.
+      if (item.visibility === "hidden" || item.isVisible === false) continue;
       results.push({
         immichAssetId: item.id,
         assetType: item.type === "VIDEO" ? "VIDEO" : "IMAGE",

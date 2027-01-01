@@ -73,6 +73,23 @@ export async function scanActivityMedia(activityIds?: number[]): Promise<ScanRes
     (activityId, lat, lon) => overlapDistances.get(overlapKey(activityId, lat, lon)) ?? null,
   );
 
+  // A rescan is authoritative for the activities it covers: drop rows it no
+  // longer matches (hidden motion-photo halves stored by older scans, assets
+  // deleted from Immich, or assets reassigned to an overlapping activity).
+  await pool.query(
+    `DELETE FROM activity_media m
+     WHERE m.activity_id = ANY($1)
+       AND NOT EXISTS (
+         SELECT 1 FROM unnest($2::int[], $3::text[]) AS keep(activity_id, asset_id)
+         WHERE keep.activity_id = m.activity_id AND keep.asset_id = m.immich_asset_id
+       )`,
+    [
+      windows.map((w) => w.activityId),
+      assigned.map((m) => m.activityId),
+      assigned.map((m) => m.immichAssetId),
+    ],
+  );
+
   for (const media of assigned) {
     await pool.query(
       `INSERT INTO activity_media (activity_id, immich_asset_id, asset_type, taken_at, lat, lon, duration_seconds)

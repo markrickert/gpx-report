@@ -544,6 +544,8 @@ export const GET_TRIP = gql`
       weeklyTargetsMeters
       goalMaxMeters
       weeklyTargetsMaxMeters
+      onTripStartDate
+      onTripEndDate
       participants {
         person
         equivalentMeters
@@ -563,6 +565,39 @@ export const GET_TRIP = gql`
       activityType
       factor
       countsElevation
+    }
+  }
+`;
+
+export const GET_TRIP_RECAP = gql`
+  query GetTripRecap($id: ID!) {
+    trip(id: $id) {
+      id
+      name
+      onTripStartDate
+      onTripEndDate
+      recapActivities {
+        id
+        title
+        activityType
+        startTime
+        durationSeconds
+        distanceMeters
+        totalElevationGain
+        locationName
+        route {
+          coordinates
+        }
+        media {
+          id
+          immichAssetId
+          assetType
+          takenAt
+          lat
+          lon
+          durationSeconds
+        }
+      }
     }
   }
 `;

@@ -82,6 +82,10 @@ CREATE TABLE IF NOT EXISTS trips (
   -- being the bottom. Both null when the goal is a single distance.
   goal_max_meters             NUMERIC,
   weekly_targets_max_meters   JSONB,
+  -- The days of the trip itself, after the training window. Both null until
+  -- set; the trip's recap shows the activities between them.
+  on_trip_start_date  DATE,
+  on_trip_end_date    DATE,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

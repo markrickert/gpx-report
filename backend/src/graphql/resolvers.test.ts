@@ -912,6 +912,8 @@ describe("trips", () => {
     weeklyTargetsMeters: null,
     goalMaxMeters: null,
     weeklyTargetsMaxMeters: null,
+    onTripStartDate: null,
+    onTripEndDate: null,
   };
   const input = {
     name: " Tour du Mont Blanc ",
@@ -970,7 +972,7 @@ describe("trips", () => {
     expect(result.countsElevation).toBe(false);
     expect(result.weeklyTargetsMeters).toEqual([10, 0, 30]);
     const [, params] = client.query.mock.calls.find(([sql]) => sql.includes("INSERT INTO trips"));
-    expect(params.slice(3)).toEqual([40, false, "[10,0,30]", null, null]);
+    expect(params.slice(3)).toEqual([40, false, "[10,0,30]", null, null, null, null]);
 
     await expect(
       saveTrip(null, { id: null, input: { ...plan, weeklyTargetsMeters: [10, 30] } }, mark),
@@ -994,7 +996,7 @@ describe("trips", () => {
     const [, params] = client.query.mock.calls.findLast(([sql]) =>
       sql.includes("INSERT INTO trips"),
     );
-    expect(params.slice(6)).toEqual([55, "[15,0,40]"]);
+    expect(params.slice(6)).toEqual([55, "[15,0,40]", null, null]);
 
     // A top that matches the bottom is a single goal.
     const single = await saveTrip(
@@ -1015,6 +1017,39 @@ describe("trips", () => {
         mark,
       ),
     ).rejects.toThrow(/high target/);
+  });
+
+  it("keeps the days of the trip itself", async () => {
+    const days = { onTripStartDate: "2027-07-01", onTripEndDate: "2027-07-11" };
+    const result = await saveTrip(null, { id: null, input: { ...input, ...days } }, mark);
+    expect(result).toMatchObject(days);
+    const [, params] = client.query.mock.calls.find(([sql]) => sql.includes("INSERT INTO trips"));
+    expect(params.slice(8)).toEqual(["2027-07-01", "2027-07-11"]);
+
+    await expect(
+      saveTrip(null, { id: null, input: { ...input, onTripStartDate: "2027-07-01" } }, mark),
+    ).rejects.toThrow(/both days/);
+    await expect(
+      saveTrip(null, { id: null, input: { ...input, ...days, onTripEndDate: "2027-06-30" } }, mark),
+    ).rejects.toThrow(/last day is before/);
+  });
+
+  it("recaps the requester's visible activities between the on-trip dates", async () => {
+    expect(await resolvers.Trip.recapActivities(trip, {}, kristin)).toEqual([]);
+    expect(pool.query).not.toHaveBeenCalled();
+
+    pool.query.mockResolvedValue({
+      rows: [{ id: 7, title: "Day 1", distance_meters: "12000", avg_speed_mps: null }],
+    });
+    const days = { ...trip, onTripStartDate: "2027-07-01", onTripEndDate: "2027-07-11" };
+    const [activity] = await resolvers.Trip.recapActivities(days, {}, kristin);
+
+    expect(activity).toMatchObject({ id: 7, title: "Day 1", distanceMeters: 12000 });
+    const [sql, params] = pool.query.mock.calls[0];
+    expect(sql).toMatch(
+      /a\.owner = \$1 OR a\.gpx_filename IN \(SELECT gpx_filename FROM activity_shares/,
+    );
+    expect(params).toEqual(["kristin", "2027-07-01", "2027-07-11"]);
   });
 
   it("counts plain distance on a trip that doesn't count climbing", async () => {

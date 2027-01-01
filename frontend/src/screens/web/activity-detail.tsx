@@ -371,7 +371,7 @@ function TrimHandleShape({ cx, cy, ...rest }) {
 // taken_at, so it can be placed at the matching spot on the map/elevation
 // chart. Linear scan is fine here — tracks top out at a few thousand
 // points, and this only runs once per media item, not per render frame.
-function nearestPointIndexForTimestamp(pointTimestamps, targetMs) {
+export function nearestPointIndexForTimestamp(pointTimestamps, targetMs) {
   let bestIdx = 0;
   let bestDiff = Infinity;
   for (let i = 0; i < pointTimestamps.length; i++) {
@@ -392,7 +392,7 @@ function nearestPointIndexForTimestamp(pointTimestamps, targetMs) {
 // ~0.0004 degrees is roughly 40m at this deployment's latitude.
 const MEDIA_CLUSTER_GRID_DEGREES = 0.0004;
 
-function clusterGeoTaggedMedia(media) {
+export function clusterGeoTaggedMedia(media) {
   const groups = new Map();
   for (const m of media) {
     if (m.lat == null || m.lon == null) continue;
@@ -434,7 +434,7 @@ function MediaPillShape({ cx, cy, isVideo, onEnter, onLeave }) {
   );
 }
 
-function MediaThumbnail({ activityId, assetId, alt = "" }) {
+export function MediaThumbnail({ activityId, assetId, alt = "" }) {
   return (
     <img
       src={`${apiOrigin()}/api/activities/${activityId}/media/${assetId}/thumbnail`}
@@ -449,7 +449,7 @@ function MediaThumbnail({ activityId, assetId, alt = "" }) {
 
 // Thumbnail grid + click-to-expand lightbox (image or video playback) for
 // every matched Immich asset, regardless of whether it carries GPS.
-function MediaGallery({ activity }) {
+export function MediaGallery({ activity, title = "Photos & Videos" }) {
   const { unit } = useUnits();
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const [touchStartX, setTouchStartX] = useState(null);
@@ -485,7 +485,7 @@ function MediaGallery({ activity }) {
 
   return (
     <>
-      <h2>Photos &amp; Videos</h2>
+      {title && <h2>{title}</h2>}
       <div className="media-gallery-grid">
         {media.map((m, i) => (
           <button

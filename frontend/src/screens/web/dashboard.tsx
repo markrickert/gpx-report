@@ -23,7 +23,7 @@ import {
 import { ACTIVITY_TYPES } from "@/utils/activity-types";
 import { activityTypeIcon, activityTypeLabel } from "@/utils/activity-type-icons";
 import { downloadCsv } from "@/utils/csv";
-import { tripPace } from "@/utils/trip-pace";
+import { tripPace, tripShown } from "@/utils/trip-pace";
 import { usePersonHref } from "@/lib/person";
 import { ImportFiles } from "@/screens/web/import-files";
 import { ManualActivityForm } from "@/screens/web/manual-activity-form";
@@ -121,13 +121,13 @@ function OnThisDayCard() {
   );
 }
 
-// The trips this person is still training for. Finished trips live on the
-// Trips page only.
+// The trips this person is training for or on (see tripShown). Older trips
+// live on the Trips page only.
 function TripsCard() {
   const { person } = useLocalSearchParams<{ person: string }>();
   const href = usePersonHref();
   const { data } = useQuery(GET_TRIPS, { fetchPolicy: "cache-and-network" });
-  const trips = (data?.trips ?? []).filter((trip) => !tripPace({ ...trip, totalMeters: 0 }).isPast);
+  const trips = (data?.trips ?? []).filter((trip) => tripShown(trip));
   if (trips.length === 0) return null;
 
   return (
@@ -140,7 +140,9 @@ function TripsCard() {
             <li key={trip.id}>
               <Link to={href(`/trips/${trip.id}`)}>{trip.name}</Link>{" "}
               <span className="trip-dates">
-                {daysRemaining} {daysRemaining === 1 ? "day" : "days"} left
+                {daysRemaining === 0
+                  ? "Training done"
+                  : `${daysRemaining} ${daysRemaining === 1 ? "day" : "days"} left`}
               </span>
               <TripProgress trip={trip} totalMeters={myTotal(trip, person)} />
             </li>

@@ -20,6 +20,14 @@ export function tripWeekCount(startDate: string, endDate: string) {
   return Math.max(1, Math.floor((dayNumber(endDate) - dayNumber(startDate) + 1) / 7));
 }
 
+/**
+ * Whether History and the dashboard still show a trip. A trip stays up for
+ * 14 days after its training end date, so it is still there during the trip.
+ */
+export function tripShown({ endDate }: { endDate: string }, today = localDate()) {
+  return dayNumber(today) <= dayNumber(endDate) + 14;
+}
+
 type Plan = {
   goalMeters: number;
   startDate: string;
