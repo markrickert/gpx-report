@@ -6,6 +6,7 @@ export const ACTIVITY_TYPES = [
   "Mountain Biking",
   "E-Mountain Bike Ride",
   "Alpine Skiing",
+  "Nordic Skiing",
   "Paragliding",
   "Swimming",
   "Kayaking",

@@ -4,8 +4,8 @@
 //   equivalent = factor x (distance + CLIMB_EQUIVALENCE x elevation gain)
 //
 // The climb term only applies where countsElevation is true. For the rest,
-// recorded gain is GPS noise (water) or gravity/lift-assisted (skiing,
-// paragliding), so only distance counts.
+// recorded gain is GPS noise (water) or gravity/lift-assisted (alpine
+// skiing, paragliding), so only distance counts.
 
 // Scarf's refinement of Naismith's rule: 1m climbed costs about the same as
 // 8m walked on the flat.
@@ -22,6 +22,7 @@ export const EFFORT_FACTORS = [
   { activityType: "Cycling", factor: 0.3, countsElevation: true },
   { activityType: "E-Mountain Bike Ride", factor: 0.2, countsElevation: true },
   { activityType: "Alpine Skiing", factor: 0.15, countsElevation: false },
+  { activityType: "Nordic Skiing", factor: 0.7, countsElevation: true },
   { activityType: "Paragliding", factor: 0, countsElevation: false },
 ];
 

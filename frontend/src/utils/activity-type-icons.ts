@@ -13,6 +13,7 @@ const ACTIVITY_TYPE_ICONS = {
   "Mountain Biking": "🚵",
   "E-Mountain Bike Ride": "🚵",
   "Alpine Skiing": "⛷️",
+  "Nordic Skiing": "🎿",
   Skiing: "⛷️",
   "Downhill Skiing": "⛷️",
   Paragliding: "🪂",
